@@ -1,0 +1,2071 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no,email=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<!-- 微信安卓 X5 内核：尽量锁定横屏（游戏原生是横版） -->
+<meta name="x5-orientation" content="landscape">
+<meta name="screen-orientation" content="landscape">
+<title>2D 羽毛球</title>
+<style>
+  :root {
+    --bg: #0d1526;
+    --panel: #17223b;
+    --line: #2a3a5e;
+    --text: #e8eefc;
+    --muted: #9fb0d0;
+    --accent: #4fc3f7;
+    --warn: #ffd54f;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { overscroll-behavior: none; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(1200px 600px at 50% -10%, #1c2c4d, var(--bg));
+    color: var(--text);
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 12px 28px;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  h1 { font-size: 22px; margin: 0 0 12px; letter-spacing: 1px; }
+  .stage {
+    width: 100%;
+    max-width: 960px;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--line);
+    background: #16233f;
+  }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .bar {
+    width: 100%;
+    max-width: 960px;
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .bar .gap { flex: 1; }
+  .bar .sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+  button {
+    font: inherit;
+    font-size: 14px;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 8px 14px;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background 0.15s, border-color 0.15s, transform 0.05s, opacity 0.15s;
+  }
+  button:hover { background: #203052; border-color: #3b5287; }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: 0.38; cursor: not-allowed; }
+  button.primary { background: #1b6fa8; border-color: #2a8fd0; font-weight: 600; }
+  button.primary:hover { background: #2180bf; }
+  button.on { border-color: var(--accent); color: var(--accent); background: rgba(79, 195, 247, 0.12); }
+  .label { font-size: 13px; color: var(--muted); }
+  .help {
+    width: 100%;
+    max-width: 960px;
+    margin-top: 14px;
+    background: rgba(23, 34, 59, 0.7);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-size: 14px;
+    line-height: 1.9;
+    color: var(--muted);
+  }
+  .help b { color: var(--text); font-weight: 600; }
+  .help .p1 { color: #4fc3f7; font-weight: 600; }
+  .help .p2 { color: #ffb74d; font-weight: 600; }
+  .help .row { display: none; }
+  body.single .help .row.single { display: block; }
+  body.double .help .row.double { display: block; }
+  kbd {
+    display: inline-block;
+    min-width: 24px;
+    padding: 1px 6px;
+    margin: 0 2px;
+    text-align: center;
+    font: 600 12px/1.6 ui-monospace, Menlo, Consolas, monospace;
+    color: var(--text);
+    background: #22314f;
+    border: 1px solid #36486f;
+    border-bottom-width: 2px;
+    border-radius: 5px;
+  }
+  .tip { color: var(--accent); }
+
+  /* ---------- 触屏按键 ---------- */
+  .touch {
+    display: none;
+    width: 100%;
+    max-width: 960px;
+    margin-top: 12px;
+    gap: 10px;
+    justify-content: space-between;
+  }
+  .touch .side { display: flex; gap: 10px; align-items: center; }
+  .touch .grp { display: flex; gap: 10px; align-items: center; }
+  .touch button {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    font-size: 17px;
+    font-weight: 600;
+    padding: 0;
+    background: rgba(23, 34, 59, 0.9);
+    touch-action: none;
+  }
+  .touch button.hit { background: #1b6fa8; border-color: #2a8fd0; width: 78px; height: 78px; }
+  .touch .p2 button.hit { background: #a8641b; border-color: #d08a2a; }
+  body.single .touch .p2 { display: none; }
+  /* 触屏设备：由 JS 检测后加 .touch 类（微信安卓端常不匹配 pointer: coarse，纯 CSS 会导致按键不显示） */
+  body.is-touch .touch { display: flex; }
+  body.is-touch .help { display: none; }
+  body.is-touch h1 { display: none; }
+  @media (pointer: coarse) {
+    .touch { display: flex; }
+    .help { display: none; }
+  }
+
+  /* ---------- 触屏设备整体布局：锁死一屏，禁止滚动 ---------- */
+  body.is-touch {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    justify-content: flex-start;
+    touch-action: none;
+  }
+  body.is-touch .stage { border-radius: 10px; }
+  body.is-touch .bar { margin-top: 6px; gap: 6px; }
+  body.is-touch .bar button { padding: 6px 10px; font-size: 13px; }
+  body.is-touch .bar .label, body.is-touch .bar .sep { display: none; }
+  body.is-touch .touch { margin-top: 6px; flex-wrap: wrap; row-gap: 8px; justify-content: center; }
+  body.is-touch .touch .side, body.is-touch .touch .grp { gap: 8px; }
+
+  /* 窄屏（竖屏手机）：按键缩小避免一行放不下；竖屏时按键贴到屏幕底部，方便拇指 */
+  @media (max-width: 520px) {
+    .touch button { width: 56px; height: 56px; font-size: 15px; }
+    .touch button.hit { width: 68px; height: 68px; }
+    .touch .side, .touch .grp { gap: 6px; }
+    body.is-touch .bar button { padding: 5px 8px; font-size: 12px; }
+  }
+  body.is-touch.portrait .touch { margin-top: auto; padding-bottom: 4px; }
+  body.is-touch.measuring .touch { margin-top: 6px !important; }
+  body.is-touch.portrait .touch button { width: 62px; height: 62px; font-size: 16px; }
+  body.is-touch.portrait .touch button.hit { width: 76px; height: 76px; }
+  /* 矮屏（横屏手机）：按键和工具栏都收紧，把高度让给画面 */
+  @media (max-height: 420px) {
+    .touch button { width: 50px; height: 50px; font-size: 14px; }
+    .touch button.hit { width: 60px; height: 60px; }
+    .touch .side, .touch .grp { gap: 6px; }
+    body.is-touch { padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px)); }
+    body.is-touch .bar { margin-top: 4px; gap: 5px; }
+    body.is-touch .bar button { padding: 4px 8px; font-size: 12px; }
+    body.is-touch .touch { margin-top: 4px; }
+  }
+
+  /* ---------- 竖屏提示（文档流内，不遮挡按键） ---------- */
+  .rotate-tip {
+    display: none;
+    width: 100%;
+    max-width: 960px;
+    margin-top: 8px;
+    padding: 7px 12px;
+    font-size: 12px;
+    line-height: 1.5;
+    text-align: center;
+    color: #10203a;
+    background: var(--warn);
+    border-radius: 999px;
+  }
+  body.is-touch.portrait .rotate-tip { display: block; }
+  body.is-touch.portrait.hide-tip .rotate-tip { display: none; }
+  /* ---------- 键位设置面板 ---------- */
+  .keys-modal {
+    position: fixed; inset: 0; z-index: 60;
+    background: rgba(0, 0, 0, 0.68);
+    display: flex; align-items: center; justify-content: center;
+    padding: 16px;
+  }
+  .keys-modal[hidden] { display: none; }
+  .keys-box {
+    width: 100%; max-width: 720px; max-height: 92vh; overflow: auto;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; padding: 16px 18px;
+  }
+  .keys-head { display: flex; justify-content: space-between; align-items: center; font-size: 17px; font-weight: 600; }
+  .keys-tip { color: var(--muted); font-size: 13px; line-height: 1.7; margin: 6px 0 8px; }
+  .keys-group { margin-top: 12px; }
+  .keys-group h3 { margin: 0 0 4px; font-size: 14px; color: var(--accent); }
+  .krow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+  .krow .kname { font-size: 14px; color: var(--text); }
+  .krow .kbtn { min-width: 130px; }
+  .krow .kbtn.capturing { border-color: var(--warn); color: var(--warn); }
+  .keys-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+  .keys-msg { color: var(--warn); font-size: 13px; min-height: 1.4em; }
+  @media (max-width: 620px) { .krow .kbtn { min-width: 92px; } }
+
+</style>
+</head>
+<body class="single">
+  <h1>2D 羽毛球</h1>
+
+  <div class="stage" id="stage">
+    <canvas id="game" width="960" height="540"></canvas>
+  </div>
+
+  <div class="bar">
+    <span class="label">模式</span>
+    <button data-mode="single" class="on">单人</button>
+    <button data-mode="double">双人</button>
+    <span class="sep"></span>
+    <span class="label">难度</span>
+    <button data-diff="easy">简单</button>
+    <button data-diff="normal" class="on">普通</button>
+    <button data-diff="hard">困难</button>
+    <span class="gap"></span>
+    <button id="btnStart" class="primary">开始游戏</button>
+    <button id="btnPause">暂停</button>
+    <button id="btnRestart">重新开始</button>
+    <button id="btnSound">音效：开</button>
+    <button id="btnFull">全屏</button>
+    <button id="btnKeys" type="button">键位设置</button>
+  </div>
+
+  <div class="rotate-tip" id="rotateTip">横屏体验更好 · 点此关闭提示</div>
+
+  <div class="touch" id="touch">
+    <div class="side p1">
+      <div class="grp">
+        <button data-key="left" data-p="1">◀</button>
+        <button data-key="right" data-p="1">▶</button>
+      </div>
+      <div class="grp">
+        <button data-swing="drop" data-p="1">吊</button>
+        <button data-swing="jump" data-p="1">跳杀</button>
+        <button data-swing="auto" data-p="1" class="hit">击球</button>
+      </div>
+    </div>
+    <div class="side p2">
+      <div class="grp">
+        <button data-swing="drop" data-p="2">吊</button>
+        <button data-swing="jump" data-p="2">跳杀</button>
+        <button data-swing="auto" data-p="2" class="hit">击球</button>
+      </div>
+      <div class="grp">
+        <button data-key="left" data-p="2">◀</button>
+        <button data-key="right" data-p="2">▶</button>
+      </div>
+    </div>
+  </div>
+
+
+  <div class="help">
+    <div class="row single">
+      <b>移动</b> <span data-bind="p1_left"></span> <span data-bind="p1_right"></span> 或 <span data-bind="p2_left"></span> <span data-bind="p2_right"></span>　<b>跳</b> <span data-bind="p1_up"></span> 或 <span data-bind="p2_up"></span>　<b>击球</b> <span data-bind="p1_hit"></span>　<b>跳击</b> <span data-bind="p1_jump"></span>　<b>吊球</b> <span data-bind="p1_drop"></span>　<b>高远球</b> <span data-bind="p1_clear"></span>
+    </div>
+    <div class="row double">
+      <span class="p1">玩家1（左）</span>　移动 <span data-bind="p1_left"></span> <span data-bind="p1_right"></span>　跳 <span data-bind="p1_up"></span>　击球 <span data-bind="p1_hit"></span>　跳击 <span data-bind="p1_jump"></span>　吊球 <span data-bind="p1_drop"></span>　高远球 <span data-bind="p1_clear"></span><br>
+      <span class="p2">玩家2（右）</span>　移动 <span data-bind="p2_left"></span> <span data-bind="p2_right"></span>　跳 <span data-bind="p2_up"></span>　击球 <span data-bind="p2_hit"></span>　跳击 <span data-bind="p2_jump"></span>　吊球 <span data-bind="p2_drop"></span>　高远球 <span data-bind="p2_clear"></span>
+    </div>
+    <div><b>通用</b>　<span data-bind="pause"></span> 暂停　<span data-bind="restart"></span> 重开　<span data-bind="mute"></span> 静音　<span data-bind="mode"></span> 切换单人 / 双人</div>
+    <div><b>力度</b>：<b>按住</b>击球键（<span data-bind="p1_hit"></span> / <span data-bind="p2_hit"></span>）开始蓄力，脚下出现力度条，<b>松开</b>才挥拍 —— 按得越久力度越大：单击 = 正常力度；按满 = 球速最快、落点到底线。蓄满约 0.7 秒。吊球 / 高远球 / 跳击键没有蓄力，按下即挥拍。</div>
+    <div><b>击球方式</b>：击球点高于网顶会自动<b>扣杀</b>，中等高度<b>平抽</b>，低球自动<b>挑高</b>；<b>跳击</b> = 一键起跳并在最高点挥拍（最容易扣杀）；吊球键放网前小球，高远球键挑到后场。</div>
+    <div><b>捞球</b>：球掉到膝盖以下、贴在身前时挥拍，会弯腰把它<b>捞起来</b>并挑过网（拍区下方多出的那段虚线就是捞球范围）。</div>
+    <div><span class="tip">地面箭头是建议站位</span>（左边青色给玩家1，右边橙色给玩家2），站到箭头正上方再击球最容易接到球。</div>
+    <div><b>规则</b>：11 分制，领先 2 分获胜（15 分封顶）；得分方发球；球下网或落在界外判对方得分。</div>
+    <div><b>手机</b>：屏幕下方左右两侧是按键 —— <b>◀ ▶</b> 移动，<b>击球</b>（按住蓄力、松开挥拍），<b>吊</b> 吊球，<b>跳杀</b> 一键起跳扣杀。</div>
+    <div><b>键位</b>：点上方工具栏的「键位设置」可改上面的所有键盘按键；改完自动记住，也可以一键恢复默认。</div>
+  </div>
+  <div class="keys-modal" id="keysModal" hidden>
+    <div class="keys-box">
+      <div class="keys-head"><span>键位设置</span><button type="button" id="keysClose">完成</button></div>
+      <div class="keys-tip">点一下要改的按键，然后按键盘上想用的新键（按 Esc 取消）。改完自动记住；「恢复默认」可以一键还原。</div>
+      <div id="keysBody"></div>
+      <div class="keys-foot"><button type="button" id="keysReset">恢复默认</button><span class="keys-msg" id="keysMsg"></span></div>
+    </div>
+  </div>
+
+<script>
+/* 2D 羽毛球 —— 核心逻辑 + Canvas 渲染（无依赖，逻辑层可在 Node 中测试） */
+(function (root) {
+  'use strict';
+
+  // ================= 兼容性补丁 =================
+  // 旧版 iOS / 微信内置浏览器（X5 内核）没有 roundRect，缺失会让渲染直接抛错白屏
+  if (typeof CanvasRenderingContext2D !== 'undefined' &&
+      !CanvasRenderingContext2D.prototype.roundRect) {
+    CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+      var rad = Math.max(0, Math.min(+r || 0, Math.abs(w) / 2, Math.abs(h) / 2));
+      this.moveTo(x + rad, y);
+      this.arcTo(x + w, y, x + w, y + h, rad);
+      this.arcTo(x + w, y + h, x, y + h, rad);
+      this.arcTo(x, y + h, x, y, rad);
+      this.arcTo(x, y, x + w, y, rad);
+      this.closePath();
+      return this;
+    };
+  }
+
+  // ================= 配置 =================
+  const W = 960, H = 540;
+  const GROUND_Y = 470;          // 地面（脚底）y
+  const NET_X = 480, NET_TOP = 350; // 球网位置与网顶
+  const LEFT_LINE = 70, RIGHT_LINE = 890; // 场地端线
+  const BALL_R = 7;
+  const GRAVITY = 1500;          // 球重力
+  const DRAG = 0.0012;           // 平方阻力系数（羽毛球减速明显）
+  const PL = { h: 72, speed: 340, jumpV: 880, g: 2600 }; // 跳高约 149px、0.34s 到顶：滞空短，球才追得上
+  const JUMP_APEX = PL.jumpV / PL.g;                    // 起跳到最高点的时间（约 0.34s）
+  const SWING = { dur: 0.34, hitStart: 0.02, hitEnd: 0.3, cd: 0.38 };
+  // 拍区相对身体（headY = 头顶）。主拍区：正常挥拍能打到的范围（到腰部）
+  const ZONE = { back: 30, front: 64, up: 54, down: 36 };
+  // 捞球区：球已经掉到膝盖以下、贴近身体时，弯腰也能把它捞起来（一直延伸到触地）
+  // 扣杀球太快，贴地时捞不起来 —— 扣杀依然是终结手段
+  const SCOOP = { back: 18, front: 42 };
+  const WIN_SCORE = 11, CAP_SCORE = 15;
+  const STAND_HIT_Y = GROUND_Y - PL.h - 30; // 站立时拍区上部的击球高度
+  const SMASH_HIT_Y = NET_TOP - 95;         // 跳起扣杀的击球高度（高过网顶 95px）
+  const STANCE = 26;                        // 最佳击球点在身前多远
+  const STEP = 1 / 60;
+  // 蓄力：按住击球键的时间越长力度越大
+  const CHARGE = {
+    full: 0.7,        // 按住多久蓄满（秒）
+    min: 0.45,        // 轻点一下的最小力度（0~1）：单击也够有力
+    scoop: 0.3,       // 捞球时的固定力度（低球只能挑起，力度不宜大）
+    auto: 1.15,       // 按住超过这个时间仍未松手：自动以满力挥拍
+    jumpMin: 0.12,    // 跳击：起跳后至少隔这么久才挥拍（保证击球点够高）
+    mid: 0.6          // 电脑与"立即挥拍"通道使用的固定力度
+  };
+
+  const DIFFS = {
+    easy: { key: 'easy', name: '简单', speed: 232, react: 0.32, posErr: 50, aimErr: 46, timing: 0.12, smash: 0.18, readOut: 0.3, scoopMiss: 0.55, botch: 0.14, serve: [1.0, 1.6] },
+    normal: { key: 'normal', name: '普通', speed: 300, react: 0.18, posErr: 24, aimErr: 24, timing: 0.05, smash: 0.46, readOut: 0.65, scoopMiss: 0.22, botch: 0.055, serve: [0.8, 1.3] },
+    hard: { key: 'hard', name: '困难', speed: 368, react: 0.07, posErr: 8, aimErr: 12, timing: 0.014, smash: 0.7, readOut: 0.94, scoopMiss: 0.03, botch: 0.01, serve: [0.6, 1.0] }
+  };
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+  // ================= 球的物理 =================
+  function integrate(b, dt) {
+    const sp = Math.hypot(b.vx, b.vy);
+    const k = DRAG * sp * dt;
+    b.vx -= b.vx * k;
+    b.vy -= b.vy * k;
+    b.vy += GRAVITY * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+  }
+
+  // 推进一步，含球网碰撞。返回 0=无 / 1=撞网 / 2=擦网顶
+  function ballStep(b, dt) {
+    const px = b.x, py = b.y;
+    integrate(b, dt);
+    const a = px - NET_X, c = b.x - NET_X;
+    if (a !== 0 && (a < 0) !== (c < 0)) {
+      const t = (NET_X - px) / (b.x - px);
+      const yAt = py + (b.y - py) * t;
+      if (yAt > NET_TOP + 2) {
+        const side = a < 0 ? -1 : 1;
+        b.x = NET_X + side * (BALL_R + 3);
+        b.vx = -b.vx * 0.22;
+        b.vy *= 0.45;
+        return 1;
+      }
+      if (yAt > NET_TOP - BALL_R) {
+        b.vx *= 0.55;
+        b.vy = -Math.abs(b.vy) * 0.25 - 40;
+        b.y = Math.min(b.y, NET_TOP - BALL_R - 1);
+        return 2;
+      }
+    }
+    return 0;
+  }
+
+  // 预测落点（与实际步长一致）。hitY 可选：记录球下落经过该高度时的位置（最佳击球点）
+  // hitY / hitY2：记录球下落经过这两个高度时的位置（站立击球点 / 跳起扣杀点）
+  function predict(b, hitY, hitY2) {
+    const s = { x: b.x, y: b.y, vx: b.vx, vy: b.vy };
+    let t = 0, net = 0, n = 0, atY = null, atY2 = null, peakY = s.y, peakX = s.x;
+    while (s.y < GROUND_Y - BALL_R && n++ < 400) {
+      const r = ballStep(s, STEP);
+      if (r) net = r;
+      t += STEP;
+      if (s.y < peakY) { peakY = s.y; peakX = s.x; }
+      if (hitY !== undefined && !atY && s.vy > 0 && s.y >= hitY) atY = { x: s.x, y: s.y, t };
+      if (hitY2 !== undefined && !atY2 && s.vy > 0 && s.y >= hitY2) atY2 = { x: s.x, y: s.y, t };
+      if (s.x < -40 || s.x > W + 40) break;
+    }
+    return { x: s.x, y: s.y, t, net, atY, atY2, peakY, peakX };
+  }
+
+  // 无网情况下，给定初速大小与角度的落点水平距离
+  function flyRange(x0, y0, speed, ang, dir) {
+    const rad = ang * Math.PI / 180;
+    const b = { x: x0, y: y0, vx: Math.cos(rad) * speed * dir, vy: -Math.sin(rad) * speed };
+    let n = 0;
+    while (b.y < GROUND_Y - BALL_R && n++ < 600) integrate(b, STEP);
+    return (b.x - x0) * dir;
+  }
+
+  // 反解初速大小，使球落在目标点
+  function solveSpeed(x0, y0, tx, ang, dir) {
+    const dist = (tx - x0) * dir;
+    if (dist < 15) return 160;
+    let lo = 140, hi = 2400;
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      if (flyRange(x0, y0, mid, ang, dir) < dist) lo = mid; else hi = mid;
+    }
+    return Math.min(1900, (lo + hi) / 2);
+  }
+
+
+  // 轨迹能否过网（留一点余量）
+  function clearsNet(x0, y0, vx, vy) {
+    const b = { x: x0, y: y0, vx, vy };
+    for (let i = 0; i < 400; i++) {
+      const px = b.x, py = b.y;
+      integrate(b, STEP);
+      if ((px - NET_X) * (b.x - NET_X) <= 0) {
+        const t = (NET_X - px) / ((b.x - px) || 1e-6);
+        return py + (b.y - py) * t < NET_TOP - BALL_R - 3;
+      }
+      if (b.y >= GROUND_Y - BALL_R) return false;
+    }
+    return false;
+  }
+
+  // 高远球：落点压到对方后场，弧顶尽量高（贴到画面上沿但不出画）
+  const CLEAR = {
+    depthMin: 0.72,   // 轻点也至少打到对方后场 72% 深度
+    depthMax: 0.88,   // 蓄满打到 88% 深度（留出瞄准误差余量，避免频繁出界）
+    peakMin: 62,      // 弧顶最高只能到这里（y 越小越高）：再高就飞到比分牌后面看不见了
+    angHi: 78,        // 角度搜索上限：击球点越低，越要陡才过得去网
+    angLo: 44,
+    angStep: 3
+  };
+
+  // 球的弧顶高度（y 越小越高）
+  function peakY(x0, y0, vx, vy) {
+    const b = { x: x0, y: y0, vx, vy };
+    let pk = y0;
+    for (let i = 0; i < 300; i++) {
+      integrate(b, STEP);
+      if (b.y < pk) pk = b.y;
+      else if (b.vy > 0) break;
+    }
+    return pk;
+  }
+
+  // 高远球规划：角度按「满力落点」挑一次（陡到平取第一个弧顶不出画、过得去网的），
+  // 之后力度只决定落点深浅 —— 同一个角度下落点越深所需初速越大，所以力度越大球越高、越远、越快
+  function planClear(x0, y0, dir, txMax, tx, tol) {
+    for (let ang = CLEAR.angHi; ang >= CLEAR.angLo; ang -= CLEAR.angStep) {
+      const rad = ang * Math.PI / 180;
+      // 用满力落点检验这个角度是否可用
+      const sMax = solveSpeed(x0, y0, txMax, ang, dir);
+      const vxM = Math.cos(rad) * sMax * dir, vyM = -Math.sin(rad) * sMax;
+      if ((x0 + dir * flyRange(x0, y0, sMax, ang, dir) - NET_X) * dir < 25) continue; // 落在自己半场
+      if (!clearsNet(x0, y0, vxM, vyM)) continue;
+      if (peakY(x0, y0, vxM, vyM) < CLEAR.peakMin) continue;   // 弧顶飞出画面：换平一点
+      // 角度可用：按当前力度算实际球路
+      const s = solveSpeed(x0, y0, tx, ang, dir);
+      const vx = Math.cos(rad) * s * dir, vy = -Math.sin(rad) * s;
+      const d = (x0 + dir * flyRange(x0, y0, s, ang, dir) - NET_X) * dir;
+      if (d < 25) continue;
+      if (d < (tx - NET_X) * dir - tol) continue;             // 初速到上限也够不到目标深度
+      if (!clearsNet(x0, y0, vx, vy)) continue;
+      return { vx, vy, type: 'clear' };
+    }
+    return null;
+  }
+
+  // 根据击球类型规划球路：返回 {vx, vy, type}
+  function planShot(type, x0, y0, dir, err, power) {
+    const pw = power === undefined ? CHARGE.mid : clamp(power, 0, 1);
+    const span = RIGHT_LINE - NET_X;
+    const at = (f) => NET_X + dir * span * f;
+    const deep = (a, b) => a + (b - a) * pw; // 力度越大，落点越深
+    const cands = [];
+    const add = (t, tx, ang) => cands.push({ t, tx: tx + dir * err, ang });
+    if (type === 'smash') {
+      // 目标由远到近、角度由平到陡逐级尝试：击球点越低，越要用更陡的角度才过得去网
+      // 力度大 → 落点深、角度平（球快）；力度小 → 落点浅、角度陡（轻吊网前）
+      // 角度不随力度变（由击球点高度决定能否过网），力度只控制落点深浅 → 力度越大球越快
+      // 起始角度取 -16~-22°：角度越陡所需初速越高、飞行时间越短，扣杀才真的难接
+      // 角度从陡到平遍历：击球点越高，能用的角度越陡、球速越快（y=200 时可达 1700+，飞行仅 0.33s）
+      const f1 = deep(0.3, 0.62), f2 = deep(0.2, 0.42), f3 = deep(0.12, 0.26);
+      for (const f of [rand(f1 - 0.05, f1 + 0.08), rand(f2 - 0.04, f2 + 0.06), rand(f3 - 0.03, f3 + 0.05)]) {
+        for (let ang = -rand(22, 27); ang <= -2; ang += 4) cands.push({ t: 'smash', tx: at(f) + dir * err, ang });
+      }
+      add('drive', at(deep(0.3, 0.72)), rand(18, 26));
+      add('clear', at(deep(0.4, 0.85)), rand(52, 58));
+    } else if (type === 'scoop') {
+      // 捞球：只能陡角挑起，落在对方网前（被动球，对方可上网扣杀）
+      add('clear', NET_X + dir * rand(55, 115), rand(64, 72));
+      add('clear', NET_X + dir * rand(110, 190), rand(60, 68));
+      add('clear', at(rand(0.3, 0.45)), rand(58, 66));
+    } else if (type === 'drop') {
+      add('drop', NET_X + dir * deep(45, 130), rand(42, 50));
+      add('clear', at(deep(0.3, 0.65)), rand(55, 62));
+    } else if (type === 'drive') {
+      add('drive', at(deep(0.28, 0.72)), rand(24, 32));
+      add('clear', at(deep(0.35, 0.75)), rand(45, 52));
+    } else {
+      // 高远球：又高又远 —— 角度按满力落点挑一次，力度只决定落点深浅
+      const f = deep(CLEAR.depthMin, CLEAR.depthMax);
+      const best = planClear(x0, y0, dir, at(CLEAR.depthMax) + dir * err, at(f) + dir * err, 14);
+      if (best) return best;
+    }
+    // 网前低球：只能陡角挑起，落点贴近网前
+    add('clear', NET_X + dir * rand(70, 170), rand(66, 74));
+    add('clear', at(rand(0.5, 0.72)), rand(70, 77)); // 贴着网前地面：只能尽可能陡地挑到后场
+    for (const c of cands) {
+      const s = solveSpeed(x0, y0, c.tx, c.ang, dir);
+      const rad = c.ang * Math.PI / 180;
+      const vx = Math.cos(rad) * s * dir, vy = -Math.sin(rad) * s;
+      if ((x0 + dir * flyRange(x0, y0, s, c.ang, dir) - NET_X) * dir < 25) continue; // 落在自己半场：下网，放弃
+      if (clearsNet(x0, y0, vx, vy)) return { vx, vy, type: c.t };
+    }
+    const s = solveSpeed(x0, y0, at(0.55), 58, dir);
+    const rad = 58 * Math.PI / 180;
+    return { vx: Math.cos(rad) * s * dir, vy: -Math.sin(rad) * s, type: 'clear' };
+  }
+
+  // ================= 游戏对象 =================
+  function makePlayer(side) {
+    return {
+      side, dir: side === 'left' ? 1 : -1,
+      x: side === 'left' ? 250 : 710, y: GROUND_Y, vy: 0, onGround: true,
+      swingT: -1, swingCd: 0, swingUsed: false, shotType: 'drive',
+      moving: false, walkT: 0,
+      autoSwingT: 0, autoType: 'auto',
+      charging: false, chargeT: 0, chargeType: 'auto', power: CHARGE.mid,
+      scoopT: 0, botch: false
+    };
+  }
+
+  function makeBall() {
+    return { x: NET_X, y: 200, vx: 0, vy: 0, lastHitBy: null, hitCount: 0, netHit: 0, trail: [], smashed: false };
+  }
+
+  function createGame(diffKey) {
+    return {
+      state: 'menu', // menu | serve | rally | point | over
+      diff: DIFFS[diffKey] || DIFFS.normal,
+      score: { left: 0, right: 0 },
+      server: 'left', winner: null,
+      pointT: 0, message: '', overT: 0,
+      players: { left: makePlayer('left'), right: makePlayer('right') },
+      ball: makeBall(),
+      ai: { plan: null, planFor: -1, reactT: 0, serveT: 1 },
+      particles: [], floaters: [], events: [],
+      rallyCount: 0, time: 0, paused: false,
+      mode: 'single', // single：右侧由电脑控制；double：右侧由玩家2 控制
+      touch: false,     // 触屏设备：提示文案改成按键名（页面层设置）
+      pointSide: 'left',
+      input: { left: false, right: false, up: false, swing: null, hold: null },   // 玩家1
+      input2: { left: false, right: false, up: false, swing: null, hold: null }   // 玩家2（双人模式）
+    };
+  }
+
+  function startMatch(game, diffKey, mode) {
+    if (diffKey && DIFFS[diffKey]) game.diff = DIFFS[diffKey];
+    if (mode === 'double' || mode === 'single') game.mode = mode;
+    game.score.left = 0;
+    game.score.right = 0;
+    game.winner = null;
+    game.particles.length = 0;
+    game.floaters.length = 0;
+    startServe(game, 'left');
+  }
+
+  function startServe(game, server) {
+    game.state = 'serve';
+    game.server = server;
+    game.rallyCount = 0;
+    const L = game.players.left, R = game.players.right, b = game.ball;
+    for (const p of [L, R]) {
+      p.y = GROUND_Y; p.vy = 0; p.onGround = true; p.swingT = -1; p.swingCd = 0; p.swingUsed = false;
+      p.autoSwingT = 0; p.autoType = 'auto'; p.charging = false; p.chargeT = 0; p.power = CHARGE.mid;
+      p.scoopT = 0; p.botch = false;
+    }
+    L.x = 250;
+    R.x = 710;
+    b.vx = b.vy = 0; b.lastHitBy = null; b.hitCount = 0; b.netHit = 0; b.trail.length = 0; b.smashed = false;
+    game.ai = { plan: null, planFor: -1, reactT: 0, serveT: rand(game.diff.serve[0], game.diff.serve[1]) };
+    placeServeBall(game);
+  }
+
+  function placeServeBall(game) {
+    const s = game.players[game.server], b = game.ball;
+    b.x = s.x + s.dir * 30;
+    b.y = s.y - PL.h - 16;
+    b.vx = b.vy = 0;
+  }
+
+  // ================= 击球 =================
+  function startSwing(p, type) {
+    if (p.swingCd > 0 || p.swingT >= 0) return false;
+    p.swingT = 0;
+    p.swingCd = SWING.cd;
+    p.swingUsed = false;
+    p.botch = false;
+    p.shotType = type || 'drive';
+    return true;
+  }
+
+  // 命中判定：0=打不到 / 1=主拍区 / 2=捞球区（低球贴身）
+  function hitZone(p, b) {
+    const headY = p.y - PL.h;
+    const x0 = p.dir > 0 ? p.x - ZONE.back : p.x - ZONE.front;
+    const x1 = p.dir > 0 ? p.x + ZONE.front : p.x + ZONE.back;
+    if (b.x + BALL_R < x0 || b.x - BALL_R > x1) return 0;
+    if (b.y + BALL_R < headY - ZONE.up) return 0;              // 高过头顶够不着
+    if (b.y - BALL_R <= headY + ZONE.down) return 1;            // 主拍区
+    // 捞球：球在拍区下方且贴近身体（横向范围更窄）；扣杀球捞不起来
+    if (b.smashed) return 0;
+    const s0 = p.dir > 0 ? p.x - SCOOP.back : p.x - SCOOP.front;
+    const s1 = p.dir > 0 ? p.x + SCOOP.front : p.x + SCOOP.back;
+    if (b.x + BALL_R >= s0 && b.x - BALL_R <= s1 && b.y <= GROUND_Y - BALL_R) return 2;
+    return 0;
+  }
+
+  function inZone(p, b) {
+    return hitZone(p, b) > 0;
+  }
+
+  function doHit(game, p, scoop) {
+    const b = game.ball;
+    const isAI = p.side === 'right' && game.mode !== 'double';
+    const err = (Math.random() * 2 - 1) * (isAI ? game.diff.aimErr : 14);
+    let type = p.shotType;
+    if (scoop) type = 'scoop';                                    // 捞球：只能陡角挑起
+    else if (type === 'auto' || type === 'jump') type = autoShotType(b.y); // 按实际击球点高度决定
+    if (game.state === 'serve' && type === 'smash') type = 'drive';   // 发球不扣杀
+    const power = scoop ? CHARGE.scoop : (isAI ? CHARGE.mid : p.power);
+    // 击球点不能低于落地线，否则规划不出球路（球心贴地时按落地线上一格算）
+    const hitY = Math.min(b.y, GROUND_Y - BALL_R - 2);
+    if (p.botch) {
+      // 打疵：球没打实，平着撞网
+      const sp = rand(420, 620);
+      b.vx = Math.cos(0.22) * sp * p.dir;
+      b.vy = -Math.sin(0.22) * sp;
+      b.smashed = false;
+      b.lastHitBy = p.side;
+      b.hitCount++;
+      game.rallyCount++;
+      if (game.state === 'serve') { game.state = 'rally'; game.rallyCount = 1; }
+      game.events.push({ type: 'hit', side: p.side, power: sp, x: b.x, y: b.y, shot: 'botch', charge: power, scoop: false, botch: true });
+      burst(game, b.x, b.y, 5, '#b0bec5');
+      return;
+    }
+    const shot = planShot(type, b.x, hitY, p.dir, err, power);
+    b.vx = shot.vx;
+    b.vy = shot.vy;
+    b.smashed = shot.type === 'smash';
+    b.lastHitBy = p.side;
+    b.hitCount++;
+    game.rallyCount++;
+    if (game.state === 'serve') {
+      game.state = 'rally';
+      game.rallyCount = 1;
+    }
+    const speed = Math.hypot(shot.vx, shot.vy);
+    game.events.push({ type: 'hit', side: p.side, power: speed, x: b.x, y: b.y, shot: shot.type, charge: power, scoop: !!scoop });
+    if (scoop) {
+      p.scoopT = 0.45;                       // 弯腰捞球的姿势
+      game.floaters.push({ x: b.x, y: b.y - 18, text: '捞球！', life: 0.8, max: 0.8, color: '#80deea' });
+      burst(game, b.x, GROUND_Y - 2, 9, '#80deea');
+    } else {
+      burst(game, b.x, b.y, Math.round(6 + 10 * power), shot.type === 'smash' ? '#ffd54a' : '#ffffff');
+    }
+  }
+
+  // 返回本帧是否有人击到球（击到球的那一帧不再判落地，捞球才能在落地瞬间生效）
+  function checkHits(game) {
+    const b = game.ball;
+    let any = false;
+    for (const side of ['left', 'right']) {
+      const p = game.players[side];
+      if (p.swingT < SWING.hitStart || p.swingT > SWING.hitEnd || p.swingUsed) continue;
+      if (game.state === 'serve' ? side !== game.server : b.lastHitBy === side) continue;
+      const z = hitZone(p, b);
+      if (!z) continue;
+      p.swingUsed = true;
+      doHit(game, p, z === 2);
+      any = true;
+    }
+    return any;
+  }
+
+  // 玩家默认击球方式：按击球点高度自动选择
+  function autoShotType(y) {
+    if (y < NET_TOP - 45) return 'smash';   // 高过网顶 45px 以上才扣得出（否则会撞网）
+    if (y < NET_TOP + 30) return 'drive';
+    return 'clear';
+  }
+
+  // ================= 计分 =================
+  function pointText(game, side, reason) {
+    const dbl = game.mode === 'double';
+    const mine = side === 'left';
+    if (dbl) {
+      const win = mine ? '玩家1' : '玩家2', lose = mine ? '玩家2' : '玩家1';
+      if (reason === 'out') return win + ' 得分（' + lose + '出界）';
+      if (reason === 'net') return win + ' 得分（' + lose + '下网）';
+      return win + ' 得分！';
+    }
+    if (reason === 'out') return mine ? '对方出界，你得分！' : '出界！电脑得分';
+    if (reason === 'net') return mine ? '电脑下网，你得分！' : '下网！电脑得分';
+    return mine ? '你得分！' : '电脑得分';
+  }
+
+  function award(game, side, reason) {
+    game.score[side]++;
+    game.state = 'point';
+    game.pointT = 1.5;
+    game.server = side;
+    game.message = pointText(game, side, reason);
+    game.pointSide = side;
+    game.events.push({ type: 'point', side });
+    const a = game.score.left, c = game.score.right;
+    if ((a >= WIN_SCORE || c >= WIN_SCORE) && Math.abs(a - c) >= 2 || a >= CAP_SCORE || c >= CAP_SCORE) {
+      game.state = 'over';
+      game.winner = a > c ? 'left' : 'right';
+      game.overT = 0.8;
+      game.events.push({ type: 'over', side: game.winner });
+    }
+  }
+
+  function land(game) {
+    const b = game.ball;
+    b.y = GROUND_Y - BALL_R;
+    b.vx = b.vy = 0;
+    const x = b.x;
+    let side, reason;
+    if (x >= LEFT_LINE && x < NET_X) {
+      side = 'right';
+      reason = b.netHit && b.lastHitBy === 'left' ? 'net' : 'in';
+    } else if (x >= NET_X && x <= RIGHT_LINE) {
+      side = 'left';
+      reason = b.netHit && b.lastHitBy === 'right' ? 'net' : 'in';
+    } else {
+      side = b.lastHitBy === 'left' ? 'right' : 'left';
+      reason = 'out';
+    }
+    burst(game, x, GROUND_Y, 10, '#e8f5e9');
+    game.events.push({ type: 'land', x });
+    award(game, side, reason);
+  }
+
+  // ================= AI =================
+  function aiChooseShot(game) {
+    const d = game.diff, b = game.ball, pl = game.players.left;
+    const high = b.y < NET_TOP + 20;   // 击球点偏高就可以尝试扣杀（planShot 会自动降级到可行球路）
+    const deep = pl.x < LEFT_LINE + 170;   // 玩家靠后 → 吊网前
+    const front = pl.x > NET_X - 150;      // 玩家靠前 → 挑后场
+    const r = Math.random();
+    if (high) {
+      if (r < d.smash) return 'smash';
+      if (r < d.smash + 0.18) return front ? 'clear' : 'drive';
+      if (r < d.smash + 0.36) return deep ? 'drop' : 'clear';
+      return 'drive';
+    }
+    if (r < 0.4) return front ? 'clear' : 'drive';
+    if (r < 0.62) return deep ? 'drop' : 'clear';
+    return 'clear';
+  }
+
+  function moveTo(p, targetX, speed, dt, minX, maxX) {
+    const dx = targetX - p.x;
+    if (Math.abs(dx) > 4) {
+      p.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt);
+      p.moving = true;
+      p.walkT += dt * 11;
+    } else {
+      p.moving = false;
+    }
+    p.x = clamp(p.x, minX, maxX);
+  }
+
+  function updateAI(game, ai, dt) {
+    const d = game.diff, b = game.ball, st = game.ai; // st：AI 的思考状态（随发球重置）
+    const minX = NET_X + 62, maxX = RIGHT_LINE + 16;
+    let targetX = ai.x;
+
+    if (game.state === 'serve') {
+      targetX = game.server === 'right' ? 660 : 700;
+      if (game.server === 'right') {
+        st.serveT -= dt;
+        if (st.serveT <= 0) startSwing(ai, Math.random() < 0.7 ? 'clear' : 'drive');
+      }
+    } else if (game.state === 'rally' && b.lastHitBy !== 'right') {
+      if (st.planFor !== b.hitCount) {
+        st.planFor = b.hitCount;
+        st.reactT = d.react * rand(0.8, 1.2);
+        st.plan = null;
+      }
+      if (st.reactT > 0) {
+        st.reactT -= dt;
+        targetX = ai.x;
+      } else {
+        if (!st.plan) {
+          const pr = predict(b, STAND_HIT_Y, SMASH_HIT_Y);
+          const out = pr.x > RIGHT_LINE + 8;
+          const smashable = pr.peakY < NET_TOP - 110 && pr.atY2;
+          st.plan = {
+            x: (smashable ? pr.atY2.x : (pr.atY ? pr.atY.x : pr.x)) + STANCE + (Math.random() * 2 - 1) * d.posErr,
+            leave: out && Math.random() < d.readOut,
+            delay: undefined, swung: false, peakY: pr.peakY, smashable
+          };
+        }
+        targetX = st.plan.leave ? NET_X + 200 : st.plan.x;
+      }
+    } else {
+      st.plan = null;
+      targetX = NET_X + 230; // 回中
+    }
+    moveTo(ai, targetX, d.speed, dt, minX, maxX);
+
+    // 跳跃与挥拍（闭环判断）
+    const plan = st.plan;
+    if (game.state === 'rally' && b.lastHitBy !== 'right' && plan && !plan.leave) {
+      const headY = ai.y - PL.h;
+      const top = headY - ZONE.up;
+      // 主动起跳扣杀：来球够高时，按「球落到扣杀高度还剩多久」起跳 ——
+      // 人到最高点的那一刻球正好落进拍区，击球点才够高（球飞得高时不能一过最高点就跳）
+      if (ai.onGround && plan.smashable) {
+        const pr2 = predict(b, STAND_HIT_Y, SMASH_HIT_Y);
+        const tHit = pr2.atY2 ? pr2.atY2.t : null;
+        if (tHit !== null && tHit <= JUMP_APEX + 0.10 && tHit > 0.02) {
+          ai.vy = -PL.jumpV;
+          ai.onGround = false;
+        }
+      }
+      const z = hitZone(ai, b);
+      // 空中优先等到最高点附近再挥拍（击球点最高，才扣得出）；球快掉出拍区就不等了
+      const rising = !ai.onGround && ai.vy < -140;
+      const tooLow = !ai.onGround && b.y > ai.y - PL.h + 6;
+      if (z && rising && !tooLow) {
+        // 还在上升且球没掉下去：再等
+      } else if (z && ai.swingCd <= 0 && ai.swingT < 0 && !plan.swung) {
+        if (plan.delay === undefined) plan.delay = Math.random() * d.timing * 2;
+        if (plan.delay > 0) {
+          plan.delay -= dt;
+        } else {
+          plan.swung = true;
+          // 捞球有失误率：电脑不一定能救起贴地低球
+          if (z === 2 && Math.random() < d.scoopMiss) plan.miss = true;
+          else {
+            const botch = Math.random() < d.botch;
+            startSwing(ai, aiChooseShot(game));
+            ai.botch = botch;
+          }
+        }
+      }
+    }
+  }
+
+  // ================= 特效 =================
+  function burst(game, x, y, n, color) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = rand(60, 260);
+      game.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.25, 0.5), max: 0.5, color, r: rand(2, 4) });
+    }
+  }
+
+  // ================= 主更新 =================
+  // 玩家控制（左右两侧通用）。swing 取值：auto | drop | clear | jump
+  // 此刻挥拍能否打到球
+  function canHitNow(game, p) {
+    if (p.swingCd > 0 || p.swingT >= 0) return false;
+    if (game.state === 'serve') return game.server === p.side;
+    if (game.state !== 'rally' || game.ball.lastHitBy === p.side) return false;
+    return inZone(p, game.ball);
+  }
+
+  // 力度：从 CHARGE.min 线性涨到 1（按住 0 秒 = 最小力度，按满 = 1）
+  function chargePower(t) {
+    return CHARGE.min + (1 - CHARGE.min) * clamp(t / CHARGE.full, 0, 1);
+  }
+
+  // 挥拍。type：auto | drop | clear | jump
+  function releaseSwing(game, p, type, power) {
+    p.charging = false;
+    p.chargeT = 0;
+    p.power = power;
+    startSwing(p, type === 'auto' || type === 'jump' ? 'auto' : type);
+  }
+
+  // 玩家控制（左右两侧通用）
+  function controlPlayer(game, p, inp, dt, minX, maxX) {
+    const mv = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+    if (mv !== 0) {
+      p.x += mv * PL.speed * dt;
+      p.moving = true;
+      p.walkT += dt * 11;
+    } else {
+      p.moving = false;
+    }
+    p.x = clamp(p.x, minX, maxX);
+    if (inp.up && p.onGround) { p.vy = -PL.jumpV; p.onGround = false; }
+
+    const serving = game.state === 'serve' && game.server === p.side;
+    if (inp.swing) {
+      // 立即挥拍通道（保留：发球快捷键、测试脚本）
+      const t = inp.swing;
+      inp.swing = null;
+      p.charging = false;
+      p.chargeT = 0;
+      p.power = inp.power === undefined ? CHARGE.mid : clamp(inp.power, 0, 1);
+      inp.power = undefined;
+      if (t === 'jump' && !serving && p.onGround && p.swingCd <= 0 && p.swingT < 0) {
+        p.vy = -PL.jumpV; p.onGround = false; p.autoSwingT = CHARGE.jumpMin; p.autoType = 'auto';
+      } else {
+        startSwing(p, t === 'auto' || t === 'jump' ? 'auto' : t);
+      }
+      return;
+    }
+
+    if (inp.hold) {
+      // 按住：只有「击球」键会蓄力（吊球 / 高远球 / 跳击在页面层走立即挥拍通道）
+      if (!p.charging) { p.charging = true; p.chargeT = 0; }
+      p.chargeType = inp.hold;
+      p.chargeT += dt;
+      if (inp.hold === 'jump' && !serving && p.onGround && p.swingCd <= 0 && p.swingT < 0 && p.autoSwingT <= 0) {
+        p.vy = -PL.jumpV; p.onGround = false; // 跳击：按下即起跳，松开时在空中挥拍
+      }
+      if (p.chargeT >= CHARGE.auto) releaseSwing(game, p, p.chargeType, 1); // 蓄满太久：自动挥拍
+      else if (p.chargeT >= CHARGE.full && p.swingCd <= 0 && p.swingT < 0 && canHitNow(game, p)) {
+        // 蓄满后球进拍区：自动以满力挥拍（不会因为忘了松手而漏球）
+        releaseSwing(game, p, p.chargeType, 1);
+        p.swingT = SWING.hitStart; // 立即进入判定窗口：球已在拍区，不能再等
+      }
+    } else if (p.charging) {
+      // 松开：按蓄力时长挥拍
+      const pw = chargePower(p.chargeT);
+      const type = p.chargeType;
+      if (type === 'jump' && !serving && p.chargeT < CHARGE.jumpMin) {
+        // 跳击点得太快：等到起跳后足够高再挥拍
+        p.charging = false;
+        p.power = pw;
+        p.autoSwingT = CHARGE.jumpMin - p.chargeT;
+        p.autoType = 'auto';
+        p.chargeT = 0;
+      } else {
+        releaseSwing(game, p, type, pw);
+      }
+    }
+  }
+
+  function updatePlayerPhysics(game, p, dt) {
+    if (p.autoSwingT > 0) {
+      p.autoSwingT -= dt;
+      if (p.autoSwingT <= 0) {
+        p.autoSwingT = 0;
+        startSwing(p, p.autoType || 'auto');
+      }
+    }
+    if (p.swingCd > 0) p.swingCd -= dt;
+    if (p.scoopT > 0) p.scoopT -= dt;
+    if (p.swingT >= 0) {
+      p.swingT += dt;
+      if (p.swingT >= SWING.dur) { p.swingT = -1; p.swingUsed = false; }
+    }
+    if (!p.onGround) {
+      p.vy += PL.g * dt;
+      p.y += p.vy * dt;
+      if (p.y >= GROUND_Y) { p.y = GROUND_Y; p.vy = 0; p.onGround = true; }
+    }
+  }
+
+  function update(game, dt) {
+    game.time += dt;
+    const L = game.players.left, R = game.players.right, b = game.ball, inp = game.input;
+
+    // 玩家控制
+    const playing = game.state !== 'menu' && game.state !== 'over';
+    if (playing) {
+      controlPlayer(game, L, game.input, dt, LEFT_LINE - 16, NET_X - 62);
+      if (game.mode === 'double') controlPlayer(game, R, game.input2, dt, NET_X + 62, RIGHT_LINE + 16);
+    } else {
+      L.moving = false;
+      R.moving = false;
+      game.input.swing = null;
+      game.input2.swing = null;
+      game.input.hold = null;
+      game.input2.hold = null;
+      L.charging = R.charging = false;
+    }
+
+    updatePlayerPhysics(game, L, dt);
+    updatePlayerPhysics(game, R, dt);
+    if (playing && game.mode !== 'double') updateAI(game, R, dt);
+
+    // 状态逻辑
+    if (game.state === 'serve') {
+      placeServeBall(game);
+      checkHits(game);
+    } else if (game.state === 'rally') {
+      const r = ballStep(b, dt);
+      if (r === 1) { b.netHit++; game.events.push({ type: 'net', x: NET_X, y: b.y }); burst(game, NET_X, b.y, 5, '#ffffff'); }
+      if (r === 2) game.events.push({ type: 'nettop' });
+      b.trail.push({ x: b.x, y: b.y });
+      if (b.trail.length > 12) b.trail.shift();
+      const hitNow = checkHits(game);
+      if (game.state === 'rally' && !hitNow) {
+        if (b.y >= GROUND_Y - BALL_R) land(game);
+        else if (b.x < -30 || b.x > W + 30) {
+          const side = b.lastHitBy === 'left' ? 'right' : 'left';
+          game.events.push({ type: 'land', x: b.x });
+          award(game, side, 'out');
+        }
+      }
+    } else if (game.state === 'point') {
+      game.pointT -= dt;
+      if (game.pointT <= 0) startServe(game, game.server);
+    } else if (game.state === 'over') {
+      game.overT = Math.max(0, game.overT - dt);
+    }
+
+    // 飘字
+    const fs = game.floaters;
+    for (let i = fs.length - 1; i >= 0; i--) {
+      const f = fs[i];
+      f.y -= 34 * dt;
+      f.life -= dt;
+      if (f.life <= 0) fs.splice(i, 1);
+    }
+
+    // 粒子
+    const ps = game.particles;
+    for (let i = ps.length - 1; i >= 0; i--) {
+      const q = ps[i];
+      q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 420 * dt; q.life -= dt;
+      if (q.life <= 0) ps.splice(i, 1);
+    }
+  }
+
+  // ================= 渲染 =================
+  const AUDIENCE = (function () {
+    const a = [];
+    let s = 12345;
+    const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    const shirts = ['#e57373', '#64b5f6', '#81c784', '#ffd54f', '#ba68c8', '#ffb74d', '#90a4ae'];
+    for (let row = 0; row < 3; row++) {
+      for (let x = 30 + row * 14; x < W - 20; x += 34) {
+        a.push({ x: x + rnd() * 8, y: 268 + row * 36, c: shirts[(rnd() * shirts.length) | 0], skin: rnd() < 0.5 ? '#f1c27d' : '#e0ac69' });
+      }
+    }
+    return a;
+  })();
+
+  function drawBackground(ctx) {
+    const g = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+    g.addColorStop(0, '#16233f');
+    g.addColorStop(0.55, '#27406e');
+    g.addColorStop(1, '#31507f');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, GROUND_Y);
+    // 灯带
+    for (let i = 0; i < 5; i++) {
+      const x = 120 + i * 180;
+      const lg = ctx.createRadialGradient(x, 34, 4, x, 34, 110);
+      lg.addColorStop(0, 'rgba(255,255,255,0.55)');
+      lg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = lg;
+      ctx.fillRect(x - 110, 0, 220, 150);
+      ctx.fillStyle = '#fff9e0';
+      ctx.fillRect(x - 26, 26, 52, 8);
+    }
+    // 观众
+    for (const p of AUDIENCE) {
+      ctx.fillStyle = p.c;
+      ctx.beginPath();
+      ctx.roundRect(p.x - 11, p.y + 6, 22, 26, 6);
+      ctx.fill();
+      ctx.fillStyle = p.skin;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 挡板
+    ctx.fillStyle = '#1b2d4f';
+    ctx.fillRect(0, 388, W, GROUND_Y - 388);
+    ctx.fillStyle = '#f5f7fa';
+    ctx.fillRect(0, 388, W, 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.font = '600 15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('BADMINTON  ·  2D  ·  11 分制', W / 2, 434);
+  }
+
+  function drawCourt(ctx) {
+    ctx.fillStyle = '#2e7d5b';
+    ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+    ctx.fillStyle = '#37916a';
+    ctx.fillRect(0, GROUND_Y, W, 6);
+    // 场地线
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(LEFT_LINE - 3, GROUND_Y, 6, 16);
+    ctx.fillRect(RIGHT_LINE - 3, GROUND_Y, 6, 16);
+    ctx.fillRect(LEFT_LINE, GROUND_Y + 13, RIGHT_LINE - LEFT_LINE, 3);
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(0, H - 8, W, 8);
+  }
+
+  function drawNet(ctx) {
+    ctx.fillStyle = '#cfd8dc';
+    ctx.fillRect(NET_X - 4, NET_TOP - 4, 8, GROUND_Y - NET_TOP + 4);
+    ctx.fillStyle = 'rgba(20,30,50,0.55)';
+    ctx.fillRect(NET_X - 5, NET_TOP, 10, GROUND_Y - NET_TOP);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(NET_X - 5, NET_TOP - 2, 10, 5);
+    ctx.fillStyle = '#90a4ae';
+    ctx.fillRect(NET_X - 9, GROUND_Y - 6, 18, 6);
+  }
+
+  function drawShadow(ctx, x, y, w, alpha) {
+    ctx.fillStyle = 'rgba(0,0,0,' + alpha + ')';
+    ctx.beginPath();
+    ctx.ellipse(x, GROUND_Y + 4, w, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawLanding(ctx, game) {
+    if (game.state !== 'rally') return;
+    const b = game.ball;
+    const pr = predict(b, STAND_HIT_Y, SMASH_HIT_Y);
+    // 落点圈（淡）
+    if (pr.x > 0 && pr.x < W) {
+      ctx.strokeStyle = pr.x < NET_X ? 'rgba(79,195,247,0.5)' : 'rgba(255,138,128,0.5)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(pr.x, GROUND_Y + 4, 14, 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // 建议站位：球朝哪一侧飞来，就给哪一侧画箭头
+    const hint = (side, color) => {
+      if (b.lastHitBy === side || !pr.atY) return;
+      const d = side === 'left' ? 1 : -1;
+      if (d > 0 ? pr.atY.x > NET_X + 40 : pr.atY.x < NET_X - 40) return;
+      // 来球够高：建议站到"跳起扣杀点"（箭头变金色）
+      const smashable = pr.peakY < NET_TOP - 110 && pr.atY2;
+      const sx = (smashable ? pr.atY2.x : pr.atY.x) - d * STANCE;
+      if (smashable) color = '#ffd54f';
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(sx - 9, GROUND_Y - 13);
+      ctx.lineTo(sx + 9, GROUND_Y - 13);
+      ctx.lineTo(sx, GROUND_Y - 3);
+      ctx.closePath();
+      ctx.fill();
+    };
+    hint('left', 'rgba(79,195,247,0.95)');
+    if (game.mode === 'double') hint('right', 'rgba(255,183,77,0.95)');
+  }
+
+  const DRAW_SCALE = 1.18; // 仅影响外观，不影响判定
+
+  function drawPlayer(ctx, p, kit) {
+    const d = p.dir;
+    const swing = p.swingT >= 0 ? p.swingT / SWING.dur : -1;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(DRAW_SCALE, DRAW_SCALE);
+    const x = 0, y = 0;
+    // 捞球：上身前倾下压
+    const bend = p.scoopT > 0 ? Math.sin(Math.min(1, p.scoopT / 0.45) * Math.PI) * 0.55 : 0;
+    if (bend > 0) ctx.rotate(d * bend);
+    const OUT = 'rgba(8,16,32,0.6)';
+    // 腿
+    const leg = p.moving && p.onGround ? Math.sin(p.walkT) * 7 : 0;
+    const air = p.onGround ? 0 : 5;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = OUT;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(x - 3, y - 30);
+    ctx.lineTo(x - 7 - leg, y - air - 2);
+    ctx.moveTo(x + 3, y - 30);
+    ctx.lineTo(x + 7 + leg, y - air - 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#37474f';
+    ctx.lineWidth = 5.5;
+    ctx.stroke();
+    // 鞋
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x - 13 - leg, y - air - 5, 11, 5);
+    ctx.fillRect(x + 3 + leg, y - air - 5, 11, 5);
+    // 躯干
+    ctx.fillStyle = kit.shirt;
+    ctx.strokeStyle = OUT;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x - 11, y - 58, 22, 32, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = kit.trim;
+    ctx.fillRect(x - 10, y - 37, 20, 4);
+    // 头
+    ctx.fillStyle = '#f1c27d';
+    ctx.beginPath();
+    ctx.arc(x + d * 2, y - 66, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = kit.hair;
+    ctx.beginPath();
+    ctx.arc(x + d * 2, y - 68, 10, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#263238';
+    ctx.fillRect(x + d * 7 - 1, y - 68, 2, 3); // 眼睛
+    // 手臂 + 球拍
+    let ang; // 从正前方起算，向上为正（度）
+    if (swing < 0) ang = 58;
+    else {
+      const e = swing < 0.5 ? swing * 2 : 1;
+      ang = 150 - 175 * (e * e * (3 - 2 * e));
+    }
+    const rad = ang * Math.PI / 180;
+    const sx = x, sy = y - 52;
+    const ux = Math.cos(rad) * d, uy = -Math.sin(rad);
+    const hx = sx + ux * 16, hy = sy + uy * 16;
+    const rx = hx + ux * 26, ry = hy + uy * 26;
+    ctx.strokeStyle = '#f1c27d';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(hx, hy);
+    ctx.stroke();
+    ctx.strokeStyle = '#eceff1';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(hx, hy);
+    ctx.lineTo(rx - ux * 9, ry - uy * 9);
+    ctx.stroke();
+    ctx.translate(rx, ry);
+    ctx.rotate(Math.atan2(uy, ux));
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.strokeStyle = kit.racket;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 11, 7.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 羽毛球（局部坐标：球头朝 +x）
+  function drawShuttle(ctx, x, y, ang, scale) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = 'rgba(8,16,32,0.65)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-2, -3);
+    ctx.lineTo(-16, -9);
+    ctx.lineTo(-16, 9);
+    ctx.lineTo(-2, 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ff7043';
+    ctx.beginPath();
+    ctx.arc(2, 0, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawBall(ctx, game) {
+    const b = game.ball;
+    for (let i = 0; i < b.trail.length; i++) {
+      const t = b.trail[i];
+      ctx.fillStyle = 'rgba(255,255,255,' + (i / b.trail.length) * 0.28 + ')';
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, BALL_R * (0.4 + 0.6 * i / b.trail.length), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const sp = Math.hypot(b.vx, b.vy);
+    const ang = sp > 20 ? Math.atan2(b.vy, b.vx) : Math.PI / 2;
+    drawShuttle(ctx, b.x, b.y, ang, 1);
+  }
+
+  // 脚下蓄力条（放在地面，避免与球、球拍重叠）
+  function drawCharge(ctx, p, baseColor) {
+    if (!p.charging) return;
+    const pw = clamp(p.chargeT / CHARGE.full, 0, 1);
+    const w = 56, h = 9;
+    const x = p.x - w / 2, y = GROUND_Y + 26;
+    ctx.fillStyle = 'rgba(8,14,30,0.82)';
+    ctx.beginPath();
+    ctx.roundRect(x - 3, y - 3, w + 6, h + 6, 5);
+    ctx.fill();
+    ctx.fillStyle = baseColor;
+    ctx.globalAlpha = 0.3;
+    ctx.fillRect(x, y, w, h);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = pw >= 0.999 ? '#ff5252' : 'hsl(' + Math.round(120 - 120 * pw) + ',90%,58%)';
+    ctx.fillRect(x, y, w * pw, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillRect(x + w * pw - 1, y - 2, 2, h + 4);
+    // 蓄满提示
+    if (pw >= 0.999) {
+      drawText(ctx, '满', p.x, y + h + 16, 13, '#ff5252');
+    }
+  }
+
+  function drawFloaters(ctx, game) {
+    for (const f of game.floaters) {
+      ctx.globalAlpha = Math.min(1, f.life / (f.max * 0.5));
+      drawText(ctx, f.text, f.x, f.y, 20, f.color);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawParticles(ctx, game) {
+    for (const q of game.particles) {
+      ctx.globalAlpha = Math.max(0, q.life / q.max);
+      ctx.fillStyle = q.color;
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, q.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawZone(ctx, p, color, showScoop) {
+    const headY = p.y - PL.h;
+    const x0 = p.dir > 0 ? p.x - ZONE.back : p.x - ZONE.front;
+    const x1 = p.dir > 0 ? p.x + ZONE.front : p.x + ZONE.back;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    ctx.strokeRect(x0, headY - ZONE.up, x1 - x0, ZONE.up + ZONE.down);
+    if (showScoop) {
+      // 捞球区：贴身低球
+      const s0 = p.dir > 0 ? p.x - SCOOP.back : p.x - SCOOP.front;
+      const s1 = p.dir > 0 ? p.x + SCOOP.front : p.x + SCOOP.back;
+      const top = headY + ZONE.down;
+      ctx.globalAlpha = 0.6;
+      ctx.strokeRect(s0, top, s1 - s0, GROUND_Y - top);
+      ctx.globalAlpha = 1;
+    }
+    ctx.setLineDash([]);
+  }
+
+  function drawText(ctx, text, x, y, size, color, align) {
+    ctx.font = '700 ' + size + 'px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
+    ctx.textAlign = align || 'center';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = color || '#ffffff';
+    ctx.fillText(text, x, y);
+  }
+
+  function drawHUD(ctx, game) {
+    const a = game.score.left, c = game.score.right;
+    const dbl = game.mode === 'double';
+    const nameL = dbl ? '玩家1' : '你';
+    const nameR = dbl ? '玩家2' : '电脑';
+    // 比分牌
+    ctx.fillStyle = 'rgba(10,18,36,0.72)';
+    ctx.beginPath();
+    ctx.roundRect(W / 2 - 150, 12, 300, 46, 12);
+    ctx.fill();
+    drawText(ctx, nameL, W / 2 - 110, 43, 20, '#4fc3f7');
+    drawText(ctx, nameR, W / 2 + 110, 43, 20, '#ff8a80');
+    drawText(ctx, a + ' : ' + c, W / 2, 46, 30, '#ffffff');
+    if (game.state === 'serve') {
+      const sx = game.server === 'left' ? W / 2 - 62 : W / 2 + 62;
+      ctx.fillStyle = '#ffd54f';
+      ctx.beginPath();
+      ctx.arc(sx, 53, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 模式 / 难度标签
+    ctx.fillStyle = 'rgba(10,18,36,0.72)';
+    ctx.beginPath();
+    ctx.roundRect(24, 20, 132, 30, 10);
+    ctx.fill();
+    drawText(ctx, dbl ? '模式：双人对战' : '难度：' + game.diff.name, 90, 41, 16, 'rgba(255,255,255,0.85)');
+
+    const tc = game.touch; // 触屏：提示用屏幕按键名
+    if (game.state === 'serve') {
+      if (dbl) {
+        const tip = tc
+          ? (game.server === 'left' ? '玩家1 发球：按住「击球」蓄力后松开' : '玩家2 发球：按住「击球」蓄力后松开')
+          : (game.server === 'left' ? '玩家1 发球：按住 J / 空格 蓄力后松开' : '玩家2 发球：按住 ↓ / Enter 蓄力后松开');
+        drawText(ctx, tip, W / 2, 120, 26, '#ffd54f');
+      } else if (game.server === 'left') {
+        drawText(ctx, tc ? '按住「击球」蓄力，松开发球' : '按住 J / 空格 蓄力，松开发球', W / 2, 120, 26, '#ffd54f');
+      } else {
+        drawText(ctx, '电脑发球…', W / 2, 120, 24, 'rgba(255,255,255,0.85)');
+      }
+    } else if (game.state === 'point') {
+      drawText(ctx, game.message, W / 2, 130, 30, game.pointSide === 'left' ? '#4fc3f7' : '#ff8a80');
+    } else if (game.state === 'over') {
+      ctx.fillStyle = 'rgba(8,14,30,0.7)';
+      ctx.fillRect(0, 0, W, H);
+      const win = game.winner === 'left';
+      const title = dbl ? (win ? '玩家1 获胜！' : '玩家2 获胜！') : (win ? '你赢了！' : '电脑赢了');
+      drawText(ctx, title, W / 2, 200, 52, win ? '#ffd54f' : '#ff8a80');
+      drawText(ctx, a + ' : ' + c, W / 2, 256, 34, '#ffffff');
+      if (game.overT <= 0) drawText(ctx, tc ? '点「再来一局」继续' : '按 Enter 再来一局', W / 2, 310, 24, 'rgba(255,255,255,0.9)');
+    } else if (game.state === 'menu') {
+      ctx.fillStyle = 'rgba(8,14,30,0.72)';
+      ctx.fillRect(0, 0, W, H);
+      drawShuttle(ctx, W / 2 - 172, 132, -0.5, 2.6);
+      drawText(ctx, '2D 羽毛球', W / 2 + 10, 150, 54, '#ffd54f');
+      drawText(ctx, dbl ? '模式：双人对战' : '模式：单人（对战电脑）', W / 2, 184, 18, '#4fc3f7');
+      ctx.fillStyle = 'rgba(10,18,36,0.62)';
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 350, 200, 700, 122, 14);
+      ctx.fill();
+      let lines;
+      if (tc) {
+        lines = dbl
+          ? ['玩家1（左侧按键）· 玩家2（右侧按键）', '◀ ▶ 移动    「击球」按住蓄力、松开挥拍    「吊」吊球    「跳杀」起跳扣杀']
+          : ['◀ ▶ 移动    「击球」按住蓄力、松开挥拍', '「吊」吊球    「跳杀」一键起跳扣杀    （击球点高于网顶时默认扣杀）'];
+      } else {
+        lines = dbl
+          ? ['玩家1：A / D 移动 · W 跳 · J 击球 · K 吊球 · L 高远球 · I 跳击',
+            '玩家2：← / → 移动 · ↑ 跳 · ↓ / Enter 击球 · , 吊球 · . 高远球 · / 跳击']
+          : ['A / D 或 ← / → 移动    W 或 ↑ 跳    J / 空格 击球    I 跳击',
+            'K 吊球    L 高远球    （击球点高于网顶时默认扣杀）'];
+      }
+      drawText(ctx, lines[0], W / 2, 236, (dbl || tc) ? 17 : 20, '#ffffff');
+      drawText(ctx, lines[1], W / 2, 266, dbl ? 17 : 18, 'rgba(255,255,255,0.85)');
+      drawText(ctx, '按住击球键蓄力，松开挥拍 —— 按得越久力度越大', W / 2, 290, 16, '#ffd54f');
+      drawText(ctx, '低球贴身时可以捞起来', W / 2, 308, 14, 'rgba(128,222,234,0.9)');
+      drawText(ctx, tc ? '点「开始游戏」' : '按 Enter 开始', W / 2, 362, 28, '#4fc3f7');
+      drawText(ctx, tc ? '上方按钮可切换 单人 / 双人' : '按 Tab 切换 单人 / 双人', W / 2, 396, 16, 'rgba(255,255,255,0.7)');
+    }
+    if (game.paused && game.state !== 'menu' && game.state !== 'over') {
+      ctx.fillStyle = 'rgba(8,14,30,0.55)';
+      ctx.fillRect(0, 0, W, H);
+      drawText(ctx, tc ? '已暂停（点「继续」恢复）' : '已暂停（按 P 继续）', W / 2, 250, 34, '#ffffff');
+    }
+  }
+
+  function render(ctx, game) {
+    ctx.clearRect(0, 0, W, H);
+    drawBackground(ctx);
+    drawCourt(ctx);
+    drawLanding(ctx, game);
+    const L = game.players.left, R = game.players.right, b = game.ball;
+    drawShadow(ctx, L.x, L.y, 16, 0.22);
+    drawShadow(ctx, R.x, R.y, 16, 0.22);
+    drawShadow(ctx, b.x, b.y, clamp(12 - (GROUND_Y - b.y) / 40, 4, 12), 0.25);
+    drawNet(ctx);
+    if (game.state === 'rally' || game.state === 'serve') {
+      const low = game.state === 'rally' && b.y > GROUND_Y - 130; // 球已经很低：提示可以捞
+      drawZone(ctx, L, 'rgba(129,212,250,0.28)', low && b.lastHitBy !== 'left');
+      if (game.mode === 'double') drawZone(ctx, R, 'rgba(255,183,77,0.28)', low && b.lastHitBy !== 'right');
+    }
+    drawPlayer(ctx, L, { shirt: '#29b6f6', trim: '#0277bd', hair: '#3e2723', racket: '#ff5252' });
+    drawPlayer(ctx, R, { shirt: '#ef5350', trim: '#b71c1c', hair: '#212121', racket: '#ffd54f' });
+    drawBall(ctx, game);
+    drawCharge(ctx, L, '#29b6f6');
+    if (game.mode === 'double') drawCharge(ctx, R, '#ef5350');
+    drawParticles(ctx, game);
+    drawFloaters(ctx, game);
+    drawHUD(ctx, game);
+  }
+
+  const api = {
+    W, H, GROUND_Y, NET_X, NET_TOP, LEFT_LINE, RIGHT_LINE, BALL_R, PL, SWING, ZONE, STEP, DIFFS,
+    STAND_HIT_Y, SMASH_HIT_Y, STANCE, CHARGE, SCOOP, chargePower, hitZone,
+    createGame, startMatch, startServe, update, render, startSwing, planShot, predict,
+    clearsNet, solveSpeed, flyRange, autoShotType, inZone
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.Badminton = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+(function () {
+  'use strict';
+  const G = window.Badminton;
+  const canvas = document.getElementById('game');
+  const stage = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const game = G.createGame('normal');
+  let diff = 'normal';
+  let mode = 'single';
+
+  // ---------- 设备检测 ----------
+  // 微信内置浏览器（尤其安卓 X5）经常不匹配 pointer: coarse，所以用能力 + UA 双重判断
+  const UA = navigator.userAgent || '';
+  const IS_WECHAT = /MicroMessenger/i.test(UA);
+  const IS_MOBILE_UA = /Android|iPhone|iPad|iPod|HarmonyOS|Mobile/i.test(UA);
+  const HAS_TOUCH = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+  const IS_TOUCH = HAS_TOUCH && (IS_MOBILE_UA || IS_WECHAT || navigator.maxTouchPoints > 0);
+  if (IS_TOUCH) {
+    document.body.classList.add('is-touch');
+    game.touch = true; // 渲染层据此把提示文案换成屏幕按键名
+  }
+
+  // ---------- 画面适配：按可用宽高等比缩放，保证一屏放得下 ----------
+  function fitCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = G.W * dpr;
+    canvas.height = G.H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const docEl = document.documentElement;
+    const vw = (window.innerWidth || docEl.clientWidth || 960) - 24;
+    const vh = window.innerHeight || docEl.clientHeight || 540;
+    const availW = Math.min(vw, 960);
+    let s = availW / G.W;
+
+    document.body.classList.toggle('portrait', vh > vw);
+    if (IS_TOUCH) {
+      // 手机：画面 + 工具栏 + 触屏按键必须一屏放得下，页面不滚动。
+      // 测量时临时取消按键的 margin-top:auto（竖屏贴底用），否则它会把剩余空间算成"已占用"
+      document.body.classList.add('measuring');
+      let used = 0;
+      ['h1', '.bar', '.rotate-tip', '.touch', '.help'].forEach(function (sel) {
+        const el = document.querySelector(sel);
+        if (!el) return;
+        const cs = window.getComputedStyle(el);
+        if (cs.display === 'none') return;
+        used += el.offsetHeight + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
+      });
+      document.body.classList.remove('measuring');
+      const availH = Math.max(150, vh - used - 26);
+      s = Math.min(s, availH / G.H);
+    }
+
+    stage.style.width = Math.max(220, Math.floor(G.W * s)) + 'px';
+    stage.style.height = Math.max(124, Math.floor(G.H * s)) + 'px';
+  }
+  fitCanvas();
+  window.addEventListener('resize', fitCanvas);
+  window.addEventListener('orientationchange', function () { setTimeout(fitCanvas, 60); setTimeout(fitCanvas, 300); });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fitCanvas);
+  setTimeout(fitCanvas, 0);
+  setTimeout(fitCanvas, 400);
+
+  const rotateTip = document.getElementById('rotateTip');
+  rotateTip.addEventListener('click', function () { document.body.classList.add('hide-tip'); });
+
+  // ---------- 音效（WebAudio 合成，无外部资源） ----------
+  const Sound = {
+    ctx: null, on: true,
+    ensure() {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) { try { this.ctx = new AC(); } catch (err) { this.ctx = null; } }
+      }
+      // 微信 / iOS：必须在用户手势里把音频上下文解锁，否则全程无声
+      if (this.ctx && this.ctx.state !== 'running' && this.ctx.resume) {
+        try { const p = this.ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (err) {}
+      }
+    },
+    tone(freq, dur, type, vol, slideTo) {
+      if (!this.on || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(freq, t);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+      g.gain.setValueAtTime(vol || 0.15, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g); g.connect(this.ctx.destination);
+      o.start(t);
+      o.stop(t + dur);
+    },
+    noise(dur, vol, hp) {
+      if (!this.on || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      const len = Math.floor(this.ctx.sampleRate * dur);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'highpass';
+      f.frequency.value = hp || 1200;
+      const g = this.ctx.createGain();
+      g.gain.value = vol || 0.3;
+      src.connect(f); f.connect(g); g.connect(this.ctx.destination);
+      src.start(t);
+    },
+    hit(power) {
+      const p = Math.min(1, power / 1600);
+      this.noise(0.07, 0.25 + p * 0.3, 900 + p * 1500);
+      this.tone(520 + p * 380, 0.07, 'triangle', 0.12, 240);
+    },
+    land() { this.tone(150, 0.12, 'sine', 0.25, 70); },
+    net() { this.noise(0.12, 0.2, 400); },
+    point(mine) {
+      if (mine) { this.tone(660, 0.1, 'square', 0.1); setTimeout(() => this.tone(990, 0.16, 'square', 0.1), 90); }
+      else { this.tone(330, 0.12, 'square', 0.1); setTimeout(() => this.tone(220, 0.18, 'square', 0.1), 100); }
+    },
+    over(mine) {
+      const seq = mine ? [523, 659, 784, 1047] : [392, 330, 262, 196];
+      seq.forEach((f, i) => setTimeout(() => this.tone(f, 0.2, 'triangle', 0.14), i * 130));
+    }
+  };
+
+  function playEvents() {
+    for (const e of game.events) {
+      if (e.type === 'hit') Sound.hit(e.power);
+      else if (e.type === 'land') Sound.land();
+      else if (e.type === 'net') Sound.net();
+      else if (e.type === 'point') Sound.point(e.side === 'left');
+      else if (e.type === 'over') Sound.over(e.side === 'left');
+    }
+    game.events.length = 0;
+  }
+
+  // ---------- 流程控制 ----------
+  const btnStart = document.getElementById('btnStart');
+  const btnPause = document.getElementById('btnPause');
+  const btnSound = document.getElementById('btnSound');
+  const btnFull = document.getElementById('btnFull');
+  const diffBtns = Array.from(document.querySelectorAll('[data-diff]'));
+  const modeBtns = Array.from(document.querySelectorAll('[data-mode]'));
+
+  function setDiff(d) {
+    diff = d;
+    game.diff = G.DIFFS[d];
+    diffBtns.forEach(b => b.classList.toggle('on', b.dataset.diff === d));
+  }
+  function setMode(m) {
+    mode = m;
+    game.mode = m;
+    document.body.classList.toggle('double', m === 'double');
+    document.body.classList.toggle('single', m === 'single');
+    modeBtns.forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+    diffBtns.forEach(b => { b.disabled = m === 'double'; });
+    fitCanvas(); // 双人会多出一排按键，高度要重算
+    if (game.state !== 'menu') start(); // 对局中切换模式：直接重开
+  }
+  function start() {
+    Sound.ensure();
+    releaseAllSwings();
+    game.paused = false;
+    btnPause.textContent = '暂停';
+    G.startMatch(game, diff, mode);
+    syncButtons();
+  }
+  function togglePause() {
+    if (game.state === 'menu' || game.state === 'over') return;
+    game.paused = !game.paused;
+    btnPause.textContent = game.paused ? '继续' : '暂停';
+  }
+  function toggleSound() {
+    Sound.on = !Sound.on;
+    btnSound.textContent = '音效：' + (Sound.on ? '开' : '关');
+  }
+  function syncButtons() {
+    btnStart.textContent = game.state === 'menu' ? '开始游戏' : '再来一局';
+  }
+
+  // 全屏：微信 iOS 不支持 Fullscreen API，按钮直接隐藏
+  const fsEl = document.documentElement;
+  const canFull = !!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen);
+  if (!canFull) btnFull.style.display = 'none';
+  function toggleFull() {
+    const d = document;
+    const cur = d.fullscreenElement || d.webkitFullscreenElement;
+    try {
+      if (cur) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+      else (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl);
+    } catch (err) {}
+    setTimeout(fitCanvas, 200);
+  }
+
+  diffBtns.forEach(b => b.addEventListener('click', () => { setDiff(b.dataset.diff); b.blur(); }));
+  modeBtns.forEach(b => b.addEventListener('click', () => { setMode(b.dataset.mode); b.blur(); }));
+  btnStart.addEventListener('click', () => { start(); btnStart.blur(); });
+  btnPause.addEventListener('click', () => { togglePause(); btnPause.blur(); });
+  document.getElementById('btnRestart').addEventListener('click', e => { start(); e.target.blur(); });
+  btnSound.addEventListener('click', () => { toggleSound(); btnSound.blur(); });
+  btnFull.addEventListener('click', () => { toggleFull(); btnFull.blur(); });
+
+  // ---------- 键盘 / 键位设置 ----------
+  const KEY_STORE = 'badminton_keybinds_v1';
+  const BIND_DEFS = [
+    ['p1_left', '玩家1 · 向左移动', ['KeyA']],
+    ['p1_right', '玩家1 · 向右移动', ['KeyD']],
+    ['p1_up', '玩家1 · 起跳', ['KeyW']],
+    ['p1_hit', '玩家1 · 击球（按住蓄力）', ['KeyJ', 'Space']],
+    ['p1_jump', '玩家1 · 跳击', ['KeyI']],
+    ['p1_drop', '玩家1 · 吊球', ['KeyK']],
+    ['p1_clear', '玩家1 · 高远球', ['KeyL']],
+    ['p2_left', '玩家2 · 向左移动', ['ArrowLeft']],
+    ['p2_right', '玩家2 · 向右移动', ['ArrowRight']],
+    ['p2_up', '玩家2 · 起跳', ['ArrowUp']],
+    ['p2_hit', '玩家2 · 击球（按住蓄力）', ['ArrowDown', 'Enter', 'NumpadEnter']],
+    ['p2_jump', '玩家2 · 跳击', ['Slash']],
+    ['p2_drop', '玩家2 · 吊球', ['Comma']],
+    ['p2_clear', '玩家2 · 高远球', ['Period']],
+    ['pause', '暂停 / 继续', ['KeyP', 'Escape']],
+    ['restart', '重新开始', ['KeyR']],
+    ['mute', '音效开关', ['KeyM']],
+    ['mode', '切换单人 / 双人', ['Tab']]
+  ];
+  const BIND_IDS = BIND_DEFS.map(function (d) { return d[0]; });
+  const ACTION_LABEL = {}, ACTION_DEF = {};
+  BIND_DEFS.forEach(function (d) { ACTION_LABEL[d[0]] = d[1]; ACTION_DEF[d[0]] = d[2]; });
+  const BIND_GROUPS = [
+    { title: '玩家1（单人 / 双人左边）', ids: BIND_IDS.slice(0, 7) },
+    { title: '玩家2（双人右边）', ids: BIND_IDS.slice(7, 14) },
+    { title: '通用', ids: BIND_IDS.slice(14) }
+  ];
+  const KEY_NAMES = {
+    Space: '空格', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓',
+    Enter: 'Enter', NumpadEnter: 'Enter', Comma: ',', Period: '.', Slash: '/',
+    Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\',
+    Minus: '-', Equal: '=', Backquote: '`', Tab: 'Tab', Escape: 'Esc',
+    Backspace: 'Backspace', Delete: 'Delete', Insert: 'Insert', Home: 'Home', End: 'End',
+    PageUp: 'PageUp', PageDown: 'PageDown'
+  };
+  function keyName(code) {
+    if (KEY_NAMES[code]) return KEY_NAMES[code];
+    if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+    if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+    if (/^Numpad/.test(code)) return code.slice(6);
+    return code;
+  }
+  function defaultBinds() {
+    const o = {};
+    BIND_IDS.forEach(function (id) { o[id] = ACTION_DEF[id].slice(); });
+    return o;
+  }
+  let binds = defaultBinds();
+  try {
+    const raw = localStorage.getItem(KEY_STORE);
+    if (raw) {
+      const obj = JSON.parse(raw);
+      BIND_IDS.forEach(function (id) {
+        const v = obj && obj[id];
+        if (Array.isArray(v) && v.length && v.every(function (x) { return typeof x === 'string' && x; })) binds[id] = v.slice();
+      });
+    }
+  } catch (err) {}
+  function saveBinds() { try { localStorage.setItem(KEY_STORE, JSON.stringify(binds)); } catch (err) {} }
+  function isBindDown(id) {
+    const b = binds[id] || [];
+    for (let i = 0; i < b.length; i++) if (keys[b[i]]) return true;
+    return false;
+  }
+  function actionsForCode(code) {
+    const out = [];
+    for (let i = 0; i < BIND_IDS.length; i++) if (binds[BIND_IDS[i]].indexOf(code) >= 0) out.push(BIND_IDS[i]);
+    return out;
+  }
+  function findConflict(code, forId) {
+    for (let i = 0; i < BIND_IDS.length; i++) {
+      const id = BIND_IDS[i];
+      if (id !== forId && binds[id].indexOf(code) >= 0) return id;
+    }
+    return null;
+  }
+
+  const keys = Object.create(null);
+  const touch = { 1: { left: false, right: false, up: false }, 2: { left: false, right: false, up: false } };
+  // 击球键：只有「击球」键按住蓄力、松开挥拍；吊球 / 高远球 / 跳击按下即挥拍
+  const heldSwing = Object.create(null); // code -> { p, type }
+  function swingDown(code, p, type) {
+    const inp = p === 2 ? game.input2 : game.input;
+    if (type !== 'auto') { inp.swing = type; return; }
+    heldSwing[code] = { p, type };
+    inp.hold = type;
+  }
+  function swingUp(code) {
+    const h = heldSwing[code];
+    if (!h) return;
+    delete heldSwing[code];
+    // 同一玩家还有其他击球键按着：保持蓄力
+    for (const k in heldSwing) if (heldSwing[k].p === h.p) return;
+    const inp = h.p === 2 ? game.input2 : game.input;
+    const pl = h.p === 2 ? game.players.right : game.players.left;
+    inp.hold = null;
+    // 按下和松开落在同一帧内：逻辑层还没开始蓄力，直接以最小力度挥拍（否则这次点击会丢失）
+    if (!pl.charging && (game.state === 'rally' || game.state === 'serve')) {
+      inp.swing = h.type;
+      inp.power = G.CHARGE.min;
+    }
+  }
+  function releaseAllSwings() {
+    for (const k in heldSwing) delete heldSwing[k];
+    game.input.hold = null;
+    game.input2.hold = null;
+  }
+  const BLOCK_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Tab', 'Slash'];
+
+  // 键位设置面板
+  const keysModal = document.getElementById('keysModal');
+  const keysBody = document.getElementById('keysBody');
+  const keysMsg = document.getElementById('keysMsg');
+  let capturing = null;
+  function renderKeys() {
+    keysBody.innerHTML = '';
+    BIND_GROUPS.forEach(function (g) {
+      const sec = document.createElement('div');
+      sec.className = 'keys-group';
+      const h = document.createElement('h3');
+      h.textContent = g.title;
+      sec.appendChild(h);
+      g.ids.forEach(function (id) {
+        const row = document.createElement('div');
+        row.className = 'krow';
+        const nm = document.createElement('span');
+        nm.className = 'kname';
+        nm.textContent = ACTION_LABEL[id];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'kbtn' + (capturing === id ? ' capturing' : '');
+        btn.textContent = capturing === id ? '按下新键…' : binds[id].map(keyName).join(' / ');
+        btn.addEventListener('click', function () { beginCapture(id); });
+        row.appendChild(nm); row.appendChild(btn); sec.appendChild(row);
+      });
+      keysBody.appendChild(sec);
+    });
+  }
+  function refreshHelp() {
+    document.querySelectorAll('[data-bind]').forEach(function (el) {
+      const id = el.getAttribute('data-bind');
+      if (!binds[id]) return;
+      el.innerHTML = binds[id].map(function (c) { return '<kbd>' + keyName(c) + '</kbd>'; }).join(' ');
+    });
+  }
+  function closeKeys() { keysModal.hidden = true; capturing = null; renderKeys(); }
+  function beginCapture(id) { capturing = id; keysMsg.textContent = '请按新的键（Esc 取消）'; renderKeys(); }
+  document.getElementById('btnKeys').addEventListener('click', function () {
+    keysMsg.textContent = '';
+    for (const k in keys) keys[k] = false;
+    releaseAllSwings(); clearAllPresses();
+    renderKeys(); keysModal.hidden = false;
+    document.getElementById('btnKeys').blur();
+  });
+  document.getElementById('keysClose').addEventListener('click', closeKeys);
+  document.getElementById('keysReset').addEventListener('click', function () {
+    binds = defaultBinds(); saveBinds(); capturing = null; renderKeys(); refreshHelp();
+    keysMsg.textContent = '已恢复默认键位';
+  });
+  keysModal.addEventListener('click', function (e) { if (e.target === keysModal) closeKeys(); });
+  refreshHelp(); renderKeys();
+
+  window.addEventListener('keydown', e => {
+    if (capturing) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (e.code === 'Escape') { capturing = null; keysMsg.textContent = ''; renderKeys(); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) { keysMsg.textContent = '不支持组合键，请直接按一个键'; return; }
+      if (/^(Shift|Control|Alt|Meta)/.test(e.code)) { keysMsg.textContent = '请按一个普通按键（不要按修饰键）'; return; }
+      const conflict = findConflict(e.code, capturing);
+      if (conflict) { keysMsg.textContent = '「' + keyName(e.code) + '」已经被「' + ACTION_LABEL[conflict] + '」占用，请换一个键'; return; }
+      binds[capturing] = [e.code]; saveBinds();
+      keysMsg.textContent = '已改为 ' + keyName(e.code) + '，自动保存成功';
+      capturing = null; renderKeys(); refreshHelp();
+      return;
+    }
+    if (!keysModal.hidden) {
+      if (e.code === 'Escape') { closeKeys(); e.preventDefault(); }
+      return;
+    }
+    if (BLOCK_KEYS.indexOf(e.code) >= 0) e.preventDefault();
+    if (e.repeat) return;
+    keys[e.code] = true;
+    Sound.ensure();
+    const idle = game.state === 'menu' || (game.state === 'over' && game.overT <= 0);
+    const dbl = mode === 'double';
+    const acts = actionsForCode(e.code);
+    if (!acts.length) return;
+    e.preventDefault();
+    for (let i = 0; i < acts.length; i++) {
+      const id = acts[i];
+      if (id === 'p1_left' || id === 'p1_right' || id === 'p1_up' ||
+          id === 'p2_left' || id === 'p2_right' || id === 'p2_up') continue; // 方向键在 frame() 里按住轮询
+      if (id === 'p1_hit') { if (idle) start(); else swingDown(e.code, 1, 'auto'); }
+      else if (id === 'p1_drop') swingDown(e.code, 1, 'drop');
+      else if (id === 'p1_clear') swingDown(e.code, 1, 'clear');
+      else if (id === 'p1_jump') swingDown(e.code, 1, 'jump');
+      else if (id === 'p2_hit') { if (idle) start(); else if (dbl) swingDown(e.code, 2, 'auto'); }
+      else if (id === 'p2_drop') { if (dbl) swingDown(e.code, 2, 'drop'); }
+      else if (id === 'p2_clear') { if (dbl) swingDown(e.code, 2, 'clear'); }
+      else if (id === 'p2_jump') { if (dbl) swingDown(e.code, 2, 'jump'); }
+      else if (id === 'pause') togglePause();
+      else if (id === 'restart') { if (game.state !== 'menu') { releaseAllSwings(); start(); } }
+      else if (id === 'mute') toggleSound();
+      else if (id === 'mode') { releaseAllSwings(); setMode(dbl ? 'single' : 'double'); }
+    }
+  });
+  window.addEventListener('keyup', e => { keys[e.code] = false; swingUp(e.code); });
+
+  // ---------- 触屏 / 鼠标统一绑定 ----------
+  // 微信安卓 X5 内核部分版本没有 Pointer Events，所以优先用 Touch Events，桌面端补鼠标事件。
+  // touchstart 里 preventDefault 会抑制浏览器模拟的鼠标事件，两者不会重复触发。
+  // 每个按钮用 Set 记录按在上面的手指，全部松开才算「松开」—— 多人同屏也不会互相顶掉。
+  const pressClearers = [];
+  function bindPress(el, onDown, onUp) {
+    const active = new Set();
+    let mouseDown = false;
+    function down(key) {
+      const first = active.size === 0;
+      active.add(key);
+      if (first) onDown();
+    }
+    function up(key) {
+      if (!active.delete(key)) return;
+      if (active.size === 0) onUp();
+    }
+    function clear() {
+      mouseDown = false;
+      if (active.size === 0) return;
+      active.clear();
+      onUp();
+    }
+    pressClearers.push(clear);
+
+    if (HAS_TOUCH) {
+      el.addEventListener('touchstart', function (e) {
+        e.preventDefault();
+        Sound.ensure();
+        for (let i = 0; i < e.changedTouches.length; i++) down('t' + e.changedTouches[i].identifier);
+      }, { passive: false });
+      const end = function (e) {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) up('t' + e.changedTouches[i].identifier);
+      };
+      el.addEventListener('touchend', end, { passive: false });
+      el.addEventListener('touchcancel', end, { passive: false });
+    }
+    el.addEventListener('mousedown', function (e) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      Sound.ensure();
+      mouseDown = true;
+      down('m');
+    });
+    el.addEventListener('mouseup', function (e) {
+      if (!mouseDown) return;
+      e.preventDefault();
+      mouseDown = false;
+      up('m');
+    });
+    el.addEventListener('mouseleave', function () {
+      if (!mouseDown) return;
+      mouseDown = false;
+      up('m');
+    });
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+
+  function clearAllPresses() {
+    for (let i = 0; i < pressClearers.length; i++) pressClearers[i]();
+    touch[1].left = touch[1].right = touch[1].up = false;
+    touch[2].left = touch[2].right = touch[2].up = false;
+  }
+
+  document.querySelectorAll('[data-key]').forEach(function (btn) {
+    const st = touch[btn.dataset.p], name = btn.dataset.key;
+    bindPress(btn, function () { st[name] = true; }, function () { st[name] = false; });
+  });
+  document.querySelectorAll('[data-swing]').forEach(function (btn) {
+    const p = btn.dataset.p === '2' ? 2 : 1;
+    const id = 'touch-' + p + '-' + btn.dataset.swing;
+    bindPress(btn, function () {
+      // 菜单 / 结束态：直接开局；这次按住继续算蓄力，不吞掉这一下
+      if (game.state === 'menu' || (game.state === 'over' && game.overT <= 0)) start();
+      swingDown(id, p, btn.dataset.swing);
+    }, function () { swingUp(id); });
+  });
+
+  // 失焦 / 切后台：松开所有按键，避免角色一直往一边跑
+  window.addEventListener('blur', function () {
+    for (const k in keys) keys[k] = false;
+    releaseAllSwings();
+    clearAllPresses();
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      for (const k in keys) keys[k] = false;
+      releaseAllSwings();
+      clearAllPresses();
+    } else {
+      last = 0; // 回到前台：重置计时，避免一次跳帧
+    }
+  });
+
+  // ---------- 屏蔽浏览器手势（微信下拉刷新 / 双击缩放 / 捏合缩放 / 长按菜单） ----------
+  document.addEventListener('touchmove', function (e) {
+    const t = e.target;
+    if (t && t.closest && t.closest('.help')) return; // 说明区允许滚动
+    e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  document.addEventListener('dblclick', function (e) { e.preventDefault(); });
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // ---------- 主循环 ----------
+  let last = 0, acc = 0;
+  function frame(ts) {
+    const dt = last === 0 ? 0 : Math.min(0.05, (ts - last) / 1000 || 0);
+    last = ts;
+    const inp = game.input, inp2 = game.input2, t1 = touch[1], t2 = touch[2];
+    if (mode === 'double') {
+      inp.left = !!(isBindDown('p1_left') || t1.left);
+      inp.right = !!(isBindDown('p1_right') || t1.right);
+      inp.up = !!(isBindDown('p1_up') || t1.up);
+      inp2.left = !!(isBindDown('p2_left') || t2.left);
+      inp2.right = !!(isBindDown('p2_right') || t2.right);
+      inp2.up = !!(isBindDown('p2_up') || t2.up);
+    } else {
+      // 单人模式：玩家2 的移动键（默认是方向键）也可以控制玩家1
+      inp.left = !!(isBindDown('p1_left') || isBindDown('p2_left') || t1.left);
+      inp.right = !!(isBindDown('p1_right') || isBindDown('p2_right') || t1.right);
+      inp.up = !!(isBindDown('p1_up') || isBindDown('p2_up') || t1.up);
+      inp2.left = inp2.right = inp2.up = false;
+      inp2.swing = null;
+      inp2.hold = null;
+    }
+    if (!game.paused && keysModal.hidden) {
+      acc += dt;
+      while (acc >= G.STEP) {
+        G.update(game, G.STEP);
+        acc -= G.STEP;
+      }
+      playEvents();
+    }
+    G.render(ctx, game);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  window.__game = game; // 便于调试
+})();
+</script>
+</body>
+</html>
